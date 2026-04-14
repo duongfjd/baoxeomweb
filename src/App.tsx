@@ -9,6 +9,7 @@ import { Separator } from "@/components/ui/separator";
 import { Button } from "@/components/ui/button";
 import { Newspaper, Calendar, User, ExternalLink, ChevronRight, Search, Volume2, VolumeX, Pause, Play, ArrowLeft } from "lucide-react";
 import { motion } from "motion/react";
+import { supabase } from "./supabaseClient";
 
 interface Article {
   id: number;
@@ -124,9 +125,10 @@ function HomePage() {
 
   const fetchCategories = async () => {
     try {
-      const response = await fetch("/api/categories");
-      const data = await response.json();
-      setCategories(data);
+      const { data, error } = await supabase.from('articles').select('category');
+      if (error) throw error;
+      const cats = Array.from(new Set(data.filter(i => i.category).map(item => item.category)));
+      setCategories(cats as string[]);
     } catch (error) {
       console.error("Error fetching categories:", error);
     }
@@ -135,9 +137,13 @@ function HomePage() {
   const fetchArticles = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/articles?category=${selectedCategory}`);
-      const data = await response.json();
-      setArticles(data);
+      let query = supabase.from('articles').select('*').order('published_at', { ascending: false });
+      if (selectedCategory && selectedCategory !== "all") {
+        query = query.eq('category', selectedCategory);
+      }
+      const { data, error } = await query;
+      if (error) throw error;
+      setArticles(data as unknown as Article[]);
     } catch (error) {
       console.error("Error fetching articles:", error);
     } finally {
@@ -362,10 +368,9 @@ function ArticleDetailPage() {
   const fetchArticle = async () => {
     setLoading(true);
     try {
-      const response = await fetch(`/api/articles/${id}`);
-      if (!response.ok) throw new Error("Article not found");
-      const data = await response.json();
-      setArticle(data);
+      const { data, error } = await supabase.from('articles').select('*').eq('id', id).single();
+      if (error) throw error;
+      setArticle(data as unknown as Article);
     } catch (error) {
       console.error("Error fetching article:", error);
       navigate("/");
